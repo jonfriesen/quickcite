@@ -8,8 +8,11 @@ const github = {
 			getInfo: () => {
 				const numberElement = document.querySelector('[data-component="PH_Title"] .f1-light') || document.querySelector('h1.gh-header-title > span.f1-light')
 				const prNumber = numberElement ? numberElement.textContent.trim() : `#${window.location.pathname.match(/\/pull\/(\d+)/)?.[1] || ''}`
-				const titleElement = document.querySelector('[data-component="PH_Title"] .markdown-title') || document.querySelector('bdi.js-issue-title.markdown-title')
-				const prTitle = titleElement ? titleElement.textContent.trim() : document.title
+				const titleElement =
+					document.querySelector('h1[data-component="Heading"] [class*="markdownTitle"]') ||
+					document.querySelector('[data-component="PH_Title"] .markdown-title') ||
+					document.querySelector('bdi.js-issue-title.markdown-title')
+				const prTitle = titleElement ? titleElement.textContent.trim() : document.title.replace(/ by \S+ · Pull Request #\d+ · .*$/, '')
 				const pathParts = window.location.pathname.split('/')
 				const repo = `${pathParts[1]}/${pathParts[2]}`
 				return { repo, number: prNumber, title: prTitle }
