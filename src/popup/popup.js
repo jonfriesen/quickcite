@@ -23,7 +23,7 @@ document.addEventListener('DOMContentLoaded', () => {
 			siteDiv.innerHTML = `
                 <span class="flex flex-grow flex-col">
                     <span class="text-sm font-medium leading-6 text-white" id="${siteKey}-label">${siteConfig.domain}</span>
-                    <input type="text" class="site-prefix bg-gray-600 text-white px-2 py-1 rounded mt-1 text-sm w-80 max-w-full" data-site="${siteKey}" value="${sitePrefix}" placeholder="Prefix" maxlength="80">
+                    <input type="text" class="site-prefix bg-gray-600 text-white px-2 py-1 rounded mt-1 text-sm w-80 max-w-full" data-site="${siteKey}" placeholder="Prefix" maxlength="80">
                 </span>
                 <button type="button" class="site-toggle relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-green-600 focus:ring-offset-2 ml-3 ${
 									siteEnabled ? 'bg-green-600' : 'bg-gray-200'
@@ -33,6 +33,7 @@ document.addEventListener('DOMContentLoaded', () => {
 										}"></span>
                 </button>
             `
+			siteDiv.querySelector('.site-prefix').value = sitePrefix
 			siteConfigContainer.appendChild(siteDiv)
 		})
 	})

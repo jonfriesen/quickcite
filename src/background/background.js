@@ -44,37 +44,54 @@ function sendMessageToContentScript(tabId, action, config) {
 	})
 }
 
-// Debounce function to limit how often handleNavigation is called
-function debounce(func, wait) {
-	let timeout
-	return function (...args) {
-		clearTimeout(timeout)
-		timeout = setTimeout(() => func.apply(this, args), wait)
-	}
+// Pending debounced check per tab, so the burst of events from one navigation collapses into one message
+const pendingChecks = new Map()
+
+// Function to check current URL and update button. Re-sending for an unchanged URL is intentional:
+// injectOrUpdateButton is idempotent and recreates the button if the page dropped it (e.g. Turbo body swaps)
+function checkCurrentUrlAndUpdateButton(tabId, url) {
+	chrome.storage.sync.get({ siteConfigs: {} }, (items) => {
+		const config = getMatchingConfig(url, items.siteConfigs)
+		const action = config ? 'updateConfig' : 'removeButtons'
+		sendMessageToContentScript(tabId, action, config)
+	})
+}
+
+// Debounce checks per tab, reading the tab's URL when the timer fires
+function scheduleCheck(tabId) {
+	clearTimeout(pendingChecks.get(tabId))
+	pendingChecks.set(
+		tabId,
+		setTimeout(() => {
+			pendingChecks.delete(tabId)
+			chrome.tabs.get(tabId, (tab) => {
+				if (chrome.runtime.lastError) {
+					console.log(chrome.runtime.lastError.message)
+					return
+				}
+				checkCurrentUrlAndUpdateButton(tabId, tab.url)
+			})
+		}, 250),
+	)
 }
 
 // Function to handle navigation events
-const handleNavigation = debounce((details) => {
+function handleNavigation(details) {
 	if (details.frameId === 0) {
-		chrome.tabs.get(details.tabId, (tab) => {
-			if (chrome.runtime.lastError) {
-				console.log(chrome.runtime.lastError.message)
-				return
-			}
-			chrome.storage.sync.get({ siteConfigs: {} }, (items) => {
-				const config = getMatchingConfig(tab.url, items.siteConfigs)
-				const action = 'updateConfig'
-				sendMessageToContentScript(details.tabId, action, config)
-			})
-		})
+		scheduleCheck(details.tabId)
 	}
-}, 250)
+}
 
 // Listen for tab updates
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 	if (changeInfo.status === 'complete') {
-		handleNavigation({ tabId, frameId: 0 })
+		scheduleCheck(tabId)
 	}
+})
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+	clearTimeout(pendingChecks.get(tabId))
+	pendingChecks.delete(tabId)
 })
 
 // Listen for history state updates (for SPAs)
@@ -86,9 +103,14 @@ chrome.webNavigation.onCompleted.addListener(handleNavigation)
 // Listen for fragment changes
 chrome.webNavigation.onReferenceFragmentUpdated.addListener(handleNavigation)
 
-// Listen for messages from the popup
+// Listen for messages from the popup and content scripts
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 	switch (request.action) {
+		case 'checkCurrentUrl':
+			// A content script just loaded and asks for its button
+			if (sender.tab?.id === undefined || sender.frameId !== 0) break
+			scheduleCheck(sender.tab.id)
+			break
 		case 'updatePreference':
 		case 'updateStyle':
 		case 'updateSiteConfig':
@@ -110,22 +132,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 				},
 			)
 			break
-	}
-})
-
-// Function to check current URL and update button
-function checkCurrentUrlAndUpdateButton(tabId, url) {
-	chrome.storage.sync.get({ siteConfigs: {} }, (items) => {
-		const config = getMatchingConfig(url, items.siteConfigs)
-		const action = config ? 'updateConfig' : 'removeButtons'
-		sendMessageToContentScript(tabId, action, config)
-	})
-}
-
-// Listen for tab updates
-chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
-	if (changeInfo.status === 'complete') {
-		checkCurrentUrlAndUpdateButton(tabId, tab.url)
 	}
 })
 
