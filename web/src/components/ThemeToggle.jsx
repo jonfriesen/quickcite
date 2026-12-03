@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useTheme } from 'next-themes'
 
 function ThemeIcon(props) {
@@ -15,14 +15,19 @@ function ThemeIcon(props) {
   )
 }
 
+function subscribe() {
+  return () => {}
+}
+
 export function ThemeToggle() {
-  let [mounted, setMounted] = useState(false)
+  // false during SSR and hydration, true afterwards (replaces the setState-in-effect "mounted" flag)
+  let mounted = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  )
   let { resolvedTheme, setTheme } = useTheme()
   let otherTheme = resolvedTheme === 'dark' ? 'light' : 'dark'
-
-  useEffect(() => {
-    setMounted(true)
-  }, [])
 
   if (!mounted) {
     return null

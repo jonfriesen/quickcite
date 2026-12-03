@@ -17,6 +17,8 @@ const withMDX = nextMDX({
 const nextConfig = {
   output: 'export',
   distDir: 'dist',
+  // web/ is nested in the extension repo (two lockfiles); pin the root instead of letting Next guess
+  outputFileTracingRoot: import.meta.dirname,
   pageExtensions: ['js', 'jsx', 'ts', 'tsx', 'mdx'],
   // reactStrictMode: true,
   // swcMinify: true,
