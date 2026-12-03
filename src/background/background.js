@@ -44,39 +44,35 @@ function sendMessageToContentScript(tabId, action, config) {
 	})
 }
 
-// Last message key (url + config) sent to each tab, so the burst of events from one load sends a single message
-const lastSent = new Map()
-// Pending debounced checks per tab; force bypasses the duplicate check (set when a freshly injected content script asks)
+// Pending debounced check per tab, so the burst of events from one navigation collapses into one message
 const pendingChecks = new Map()
 
-// Function to check current URL and update button
-function checkCurrentUrlAndUpdateButton(tabId, url, force = false) {
+// Function to check current URL and update button. Re-sending for an unchanged URL is intentional:
+// injectOrUpdateButton is idempotent and recreates the button if the page dropped it (e.g. Turbo body swaps)
+function checkCurrentUrlAndUpdateButton(tabId, url) {
 	chrome.storage.sync.get({ siteConfigs: {} }, (items) => {
 		const config = getMatchingConfig(url, items.siteConfigs)
-		const key = JSON.stringify([url, config])
-		if (!force && lastSent.get(tabId) === key) return
-		lastSent.set(tabId, key)
 		const action = config ? 'updateConfig' : 'removeButtons'
 		sendMessageToContentScript(tabId, action, config)
 	})
 }
 
 // Debounce checks per tab, reading the tab's URL when the timer fires
-function scheduleCheck(tabId, force = false) {
-	const pending = pendingChecks.get(tabId)
-	if (pending) clearTimeout(pending.timeout)
-	const forced = force || (pending?.force ?? false)
-	const timeout = setTimeout(() => {
-		pendingChecks.delete(tabId)
-		chrome.tabs.get(tabId, (tab) => {
-			if (chrome.runtime.lastError) {
-				console.log(chrome.runtime.lastError.message)
-				return
-			}
-			checkCurrentUrlAndUpdateButton(tabId, tab.url, forced)
-		})
-	}, 250)
-	pendingChecks.set(tabId, { timeout, force: forced })
+function scheduleCheck(tabId) {
+	clearTimeout(pendingChecks.get(tabId))
+	pendingChecks.set(
+		tabId,
+		setTimeout(() => {
+			pendingChecks.delete(tabId)
+			chrome.tabs.get(tabId, (tab) => {
+				if (chrome.runtime.lastError) {
+					console.log(chrome.runtime.lastError.message)
+					return
+				}
+				checkCurrentUrlAndUpdateButton(tabId, tab.url)
+			})
+		}, 250),
+	)
 }
 
 // Function to handle navigation events
@@ -94,9 +90,8 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
 })
 
 chrome.tabs.onRemoved.addListener((tabId) => {
-	clearTimeout(pendingChecks.get(tabId)?.timeout)
+	clearTimeout(pendingChecks.get(tabId))
 	pendingChecks.delete(tabId)
-	lastSent.delete(tabId)
 })
 
 // Listen for history state updates (for SPAs)
@@ -112,9 +107,9 @@ chrome.webNavigation.onReferenceFragmentUpdated.addListener(handleNavigation)
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 	switch (request.action) {
 		case 'checkCurrentUrl':
-			// A content script just loaded: always answer it, even if this URL was already handled for the tab
+			// A content script just loaded and asks for its button
 			if (sender.tab?.id === undefined || sender.frameId !== 0) break
-			scheduleCheck(sender.tab.id, true)
+			scheduleCheck(sender.tab.id)
 			break
 		case 'updatePreference':
 		case 'updateStyle':
