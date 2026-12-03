@@ -41,7 +41,14 @@ function createIframeButton(config, formatPreference, selectedStyle, siteConfigs
 }
 
 export function injectOrUpdateButton(config, formatPreference, selectedStyle, siteConfigs) {
-	let iframe = document.getElementById(`${config.buttonId}-iframe`)
+	const iframeId = `${config.buttonId}-iframe`
+	// Soft navigation between page types (e.g. PR -> issue) keeps the previous page's
+	// iframe; it would stack on top of this one and copy the wrong page's info.
+	document.querySelectorAll('.quickcite-button-iframe').forEach((el) => {
+		if (el.id !== iframeId) el.remove()
+	})
+
+	let iframe = document.getElementById(iframeId)
 	let button
 
 	if (!iframe) {
