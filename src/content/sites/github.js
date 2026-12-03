@@ -1,3 +1,13 @@
+// Omits a missing author/date instead of rendering "undefined" or "Invalid Date"
+const commitByline = ({ author, date }) => {
+	const formattedDate = date ? new Date(date).toLocaleString() : ''
+	if (author) return formattedDate ? `By ${author} on ${formattedDate}` : `By ${author}`
+	return formattedDate ? `Committed on ${formattedDate}` : ''
+}
+
+// "Workflow #N ✅ (Status)", skipping parts that could not be read from the page
+const actionRunSummary = ({ workflowName, runNumber, statusEmoji, runStatus }) => [workflowName, runNumber, statusEmoji, runStatus && `(${runStatus})`].filter(Boolean).join(' ')
+
 const github = {
 	domain: 'github.com',
 	prefix: '🐙',
@@ -50,12 +60,17 @@ const github = {
 			urlPattern: /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/?$/,
 			buttonId: 'gh-repo-copy-button',
 			getInfo: () => {
-				let repo = document.title.split(':')[0].trim() || document.querySelector('div.AppHeader-context-full').textContent.trim()
-				// if repo starts with "GitHub - " then remove it
-				if (repo.startsWith('GitHub - ')) {
-					repo = repo.substring(9)
-				}
-				const repoDescription = document.querySelector('p.f4.my-3').textContent.trim()
+				// Self-contained helpers: getInfo is serialized into the page by e2e tests
+				const pick = (...selectors) => selectors.map((s) => document.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || ''
+				const pathParts = window.location.pathname.split('/')
+				// "GitHub - owner/repo: description · GitHub" or "GitHub - owner/repo · GitHub"
+				const titleMatch = document.title.match(/^GitHub - ([^\s:]+\/[^\s:]+?)(?:: (.*))? · GitHub$/)
+				const repo =
+					document.querySelector('meta[name="octolytics-dimension-repository_nwo"]')?.content ||
+					titleMatch?.[1] ||
+					document.querySelector('div.AppHeader-context-full')?.textContent.replace(/\s+/g, '') ||
+					`${pathParts[1]}/${pathParts[2]}`
+				const repoDescription = pick('[class*="sidebarSection"] p[class*="description"]', 'p.f4.my-3') || titleMatch?.[2]?.trim() || ''
 				return { title: repo, description: repoDescription }
 			},
 			buildMarkdown: (info, url) => `[${info.title}](${url})${info.description ? ` - ${info.description}` : ''}`,
@@ -65,20 +80,13 @@ const github = {
 			urlPattern: /^https:\/\/github\.com\/[^\/]+\/?$/,
 			buttonId: 'gh-user-copy-button',
 			getInfo: () => {
-				const name = document.title.trim()
-				let bio = ''
-
-				// Check if it's an organization page
+				const pick = (...selectors) => selectors.map((s) => document.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || ''
 				const isOrg = !!document.querySelector('meta[name="hovercard-subject-tag"][content^="organization:"]')
-
-				if (isOrg) {
-					// For organizations, try to get the description
-					bio = document.querySelector('header > div > div > div.flex-1.d-flex.flex-column.gap-2 > div.color-fg-muted > div')?.textContent.trim() || ''
-				} else {
-					// For users, get the bio
-					bio = document.querySelector('div[data-bio-text]')?.textContent.trim() || ''
-				}
-
+				const login = window.location.pathname.split('/')[1]
+				// "Org Name · GitHub", "login (Display Name) · GitHub" or "login · GitHub"
+				const titleName = document.title.replace(/ · GitHub$/, '').trim()
+				const name = (isOrg ? pick('header h1') : pick('.vcard-fullname', '[itemprop="name"]')) || titleName.match(/^\S+ \((.+)\)$/)?.[1] || titleName || login
+				const bio = isOrg ? pick('header > div > div > div.flex-1.d-flex.flex-column.gap-2 > div.color-fg-muted > div') : pick('div[data-bio-text]')
 				return { name, bio }
 			},
 			buildMarkdown: (info, url) => `[${info.name}](${url})${info.bio ? ` - ${info.bio}` : ''}`,
@@ -132,10 +140,18 @@ const github = {
 			urlPattern: /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/commit\/[a-f0-9]{40}$/,
 			buttonId: 'gh-commit-copy-button',
 			getInfo: () => {
-				const commitTitle = document.querySelector('.commit-title').textContent.trim()
-				const commitHash = document.querySelector('.sha.user-select-contain').textContent.trim()
-				const authorName = document.querySelector('.commit-author').textContent.trim()
-				const commitDate = document.querySelector('relative-time').getAttribute('datetime')
+				const pick = (...selectors) => selectors.map((s) => document.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || ''
+				const commitTitle = pick('[class*="commitMessageContainer"] > span:first-child', '.commit-title') || document.title.replace(/ · [^·]+@[a-f0-9]+ · GitHub$/, '').trim()
+				const commitHash = pick('[data-component="PH_Title"] .text-mono', '.sha.user-select-contain') || window.location.pathname.match(/\/commit\/([a-f0-9]{40})/)?.[1] || ''
+				const authorName =
+					pick('[class*="CommitAttributionContainer"] a[href*="/commits?author="]', '[data-testid="author-link"] a', '.commit-author') ||
+					document.querySelector('[data-testid="commit-stack-avatar"]')?.alt ||
+					''
+				const datetime =
+					document.querySelector('[data-component="PageHeader.Description"] relative-time')?.getAttribute('datetime') ||
+					document.querySelector('relative-time')?.getAttribute('datetime') ||
+					''
+				const commitDate = Number.isNaN(Date.parse(datetime)) ? '' : datetime
 
 				return {
 					title: commitTitle,
@@ -145,29 +161,25 @@ const github = {
 				}
 			},
 			buildMarkdown: (info, url) => {
-				const formattedDate = new Date(info.date).toLocaleString()
-				return `[(${info.hash.slice(0, 7)}) - ${info.title}](${url})\nBy ${info.author} on ${formattedDate}`
+				const byline = commitByline(info)
+				return `[(${info.hash.slice(0, 7)}) - ${info.title}](${url})${byline ? `\n${byline}` : ''}`
 			},
 			buildPlaintext: (info, url) => {
-				const formattedDate = new Date(info.date).toLocaleString()
-				return `(${info.hash.slice(0, 7)}) -${info.title}\nBy ${info.author} on ${formattedDate}\n${url}`
+				const byline = commitByline(info)
+				return `(${info.hash.slice(0, 7)}) - ${info.title}\n${byline ? `${byline}\n` : ''}${url}`
 			},
 		},
 		actions: {
 			urlPattern: /^https:\/\/github\.com\/[^\/]+\/[^\/]+\/actions\/runs\/\d+$/,
 			buttonId: 'gh-action-run-copy-button',
 			getInfo: () => {
+				const pick = (...selectors) => selectors.map((s) => document.querySelector(s)?.textContent.replace(/\s+/g, ' ').trim()).find(Boolean) || ''
 				const getStatus = () => {
-					const statusLabel = Array.from(document.querySelectorAll('span.mb-1.d-block.text-small.color-fg-muted')).find((el) => el.textContent.trim() === 'Status')
-
-					if (statusLabel) {
-						// If found, get the next sibling span which contains the status value
-						const statusValue = statusLabel.nextElementSibling
-						if (statusValue && statusValue.classList.contains('h4') && statusValue.classList.contains('color-fg-default')) {
-							return statusValue.textContent.trim()
-						}
-					}
-					return null
+					const isStatusLabel = (el) => el.textContent.trim() === 'Status'
+					const statusLabel =
+						Array.from(document.querySelectorAll('span.mb-1.d-block.text-small.color-fg-muted')).find(isStatusLabel) ||
+						Array.from(document.querySelectorAll('span')).find(isStatusLabel)
+					return statusLabel?.nextElementSibling?.textContent.trim() || ''
 				}
 				const getStatusEmoji = (status) => {
 					const statusMap = {
@@ -180,40 +192,20 @@ const github = {
 					}
 					return statusMap[status] || ''
 				}
-				const extractRepoInfo = (str) => {
-					const parts = str.split('·').map((part) => part.trim())
 
-					if (parts.length >= 2) {
-						const repoInfo = parts[1].split('/')
-						if (repoInfo.length >= 2) {
-							const [name, hash] = repoInfo[1].split('@')
-							return {
-								owner: repoInfo[0],
-								name: name,
-								hash: hash || null, // In case there's no hash
-							}
-						}
-					}
-
-					return null
-				}
-
-				// Test the function
-				const repoInfo = extractRepoInfo(document.title)
-				const workflowName = document.querySelector('h1.PageHeader-title span.markdown-title').textContent.trim()
-				const runNumber = document.querySelector('h1.PageHeader-title span.color-fg-muted').textContent.trim()
+				const pathParts = window.location.pathname.split('/')
+				const workflowName =
+					pick('h1.PageHeader-title span.markdown-title', '[data-component="PH_Title"] [class*="markdownTitle"]', '.PageHeader-parentLink-label') ||
+					document.title.replace(/ · [^·]+ · GitHub$/, '').trim()
+				const runNumber = pick('h1.PageHeader-title span.color-fg-muted', '[data-component="PH_Title"] .color-fg-muted').match(/#\d+/)?.[0] || ''
 				const runStatus = getStatus()
-				const repoOwner = repoInfo.owner
-				const repoName = repoInfo.name
+				const repoOwner = pathParts[1]
+				const repoName = pathParts[2]
 				const statusEmoji = getStatusEmoji(runStatus)
 				return { workflowName, runStatus, runNumber, repoName, repoOwner, statusEmoji }
 			},
-			buildMarkdown: (info, url) => {
-				return `[${info.repoOwner}/${info.repoName}: ${info.workflowName} ${info.runNumber} ${info.statusEmoji} (${info.runStatus})](${url})`
-			},
-			buildPlaintext: (info, url) => {
-				return `${info.repoOwner}/${info.repoName}: ${info.workflowName} ${info.runNumber} ${info.statusEmoji} (${info.runStatus}) - ${url}`
-			},
+			buildMarkdown: (info, url) => `[${info.repoOwner}/${info.repoName}: ${actionRunSummary(info)}](${url})`,
+			buildPlaintext: (info, url) => `${info.repoOwner}/${info.repoName}: ${actionRunSummary(info)} - ${url}`,
 		},
 	},
 }
