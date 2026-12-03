@@ -1,4 +1,5 @@
 #!/bin/bash
+set -e
 
 # Ensure that the script is executed with one argument (the version type or specific semver)
 if [ -z "$1" ]; then
@@ -67,10 +68,11 @@ git commit -m "Bump version to $NEW_VERSION"
 
 # Create a new Git tag for the version
 echo "Creating Git tag..."
-git tag "v$NEW_VERSION"
+# Annotated tag with a message: a bare `git tag` needs an editor when tag.gpgsign is set
+git tag -m "v$NEW_VERSION" "v$NEW_VERSION"
 
 # Ask if the user wants to push the changes now
-read -p "Do you want to push the changes and tag to Git now? (y/N): " PUSH_NOW
+read -p "Do you want to push the changes and tag to Git now? (y/N): " PUSH_NOW || true
 
 if [[ $PUSH_NOW =~ ^[Yy]$ ]]; then
   # Push the changes and tag if the user agrees
