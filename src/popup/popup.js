@@ -19,16 +19,16 @@ document.addEventListener('DOMContentLoaded', () => {
 			const sitePrefix = items.siteConfigs[siteKey]?.prefix ?? siteConfig.prefix
 
 			const siteDiv = document.createElement('div')
-			siteDiv.className = 'flex items-center justify-between bg-gray-700 p-3 rounded mb-3'
+			siteDiv.className = 'flex items-center justify-between bg-gray-700 p-3 rounded-sm mb-3'
 			siteDiv.innerHTML = `
-                <span class="flex flex-grow flex-col">
+                <span class="flex grow flex-col">
                     <span class="text-sm font-medium leading-6 text-white" id="${siteKey}-label">${siteConfig.domain}</span>
-                    <input type="text" class="site-prefix bg-gray-600 text-white px-2 py-1 rounded mt-1 text-sm w-80 max-w-full" data-site="${siteKey}" placeholder="Prefix" maxlength="80">
+                    <input type="text" class="site-prefix bg-gray-600 text-white px-2 py-1 rounded-sm mt-1 text-sm w-80 max-w-full" data-site="${siteKey}" placeholder="Prefix" maxlength="80">
                 </span>
-                <button type="button" class="site-toggle relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-green-600 focus:ring-offset-2 ml-3 ${
+                <button type="button" class="site-toggle relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-green-600 focus:ring-offset-2 ml-3 ${
 									siteEnabled ? 'bg-green-600' : 'bg-gray-200'
 								}" role="switch" aria-checked="${siteEnabled}" aria-labelledby="${siteKey}-label" data-site="${siteKey}">
-                    <span aria-hidden="true" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                    <span aria-hidden="true" class="pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-sm ring-0 transition duration-200 ease-in-out ${
 											siteEnabled ? 'translate-x-5' : 'translate-x-0'
 										}"></span>
                 </button>
